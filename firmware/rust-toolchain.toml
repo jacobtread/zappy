@@ -1,0 +1,6 @@
+[toolchain]
+channel = "1.88"
+components = [ "rust-src", "rustfmt" ] # <- optionally add "llvm-tools-preview" for some extra features like "cargo size"
+targets = [
+    "thumbv6m-none-eabi" # <- change for your platform
+]
