@@ -3,6 +3,12 @@
     "msos",
     "Irqs",
     "defmt",
-    "USBCTRL"
+    "USBCTRL",
+    "defmt",
+    "USBCTRL",
+    "Jacobtread",
+    "Controls",
+    "serialport",
+    "repr"
   ]
 }

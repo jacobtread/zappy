@@ -8,7 +8,7 @@
 use defmt::{panic, unwrap};
 use embassy_executor::Spawner;
 use embassy_rp::bind_interrupts;
-use embassy_rp::gpio::{Flex, Input, Level, Output, Pull};
+use embassy_rp::gpio::{Flex, Input, Pull};
 use embassy_rp::peripherals::USB;
 use embassy_rp::usb::{Driver, Instance, InterruptHandler};
 use embassy_time::Timer;
@@ -25,10 +25,12 @@ bind_interrupts!(struct Irqs {
 struct Controls<'a> {
     on_off: Flex<'a>,
     up: Flex<'a>,
-    down: Flex<'a>,
     mode: Flex<'a>,
     state: Input<'a>,
 }
+
+const VID: u16 = 0xc0de;
+const PID: u16 = 0xcafe;
 
 #[embassy_executor::main]
 async fn main(spawner: Spawner) {
@@ -55,19 +57,16 @@ async fn main(spawner: Spawner) {
     let mut outputs = Controls {
         on_off,
         up,
-        down,
         mode,
         state,
     };
 
     // Create embassy-usb Config
     let config = {
-        let mut config = embassy_usb::Config::new(0xc0de, 0xcafe);
-        config.manufacturer = Some("Embassy");
-        config.product = Some("USB-serial example");
-        config.serial_number = Some("12345678");
-        config.max_power = 100;
-        config.max_packet_size_0 = 64;
+        let mut config = embassy_usb::Config::new(VID, PID);
+        config.manufacturer = Some("Jacobtread");
+        config.product = Some("Zappy Controller");
+        config.serial_number = Some("00000001");
         config
     };
 
@@ -78,15 +77,14 @@ async fn main(spawner: Spawner) {
         static BOS_DESCRIPTOR: StaticCell<[u8; 256]> = StaticCell::new();
         static CONTROL_BUF: StaticCell<[u8; 64]> = StaticCell::new();
 
-        let builder = embassy_usb::Builder::new(
+        embassy_usb::Builder::new(
             driver,
             config,
             CONFIG_DESCRIPTOR.init([0; 256]),
             BOS_DESCRIPTOR.init([0; 256]),
             &mut [], // no msos descriptors
             CONTROL_BUF.init([0; 64]),
-        );
-        builder
+        )
     };
 
     // Create classes on the builder.
@@ -133,6 +131,7 @@ async fn handle_usb<'d, T: Instance + 'd>(
     outputs: &mut Controls<'d>,
 ) -> Result<(), Disconnected> {
     let mut buf = [0; 64];
+
     loop {
         let n = class.read_packet(&mut buf).await?;
         let data = &buf[..n];
@@ -151,13 +150,15 @@ async fn handle_usb<'d, T: Instance + 'd>(
                 if outputs.state.is_high() {
                     toggle_button(&mut outputs.on_off).await;
                 }
+
+                class.write_packet(b"d\0\0\0").await?;
             }
 
             // Begin a shock cycle (Reboot, Set Mode, Set Level)
             b'B' => {
                 // ERROR: Must specify an additional 2 bytes for the level and mode value
                 if data.len() < 3 {
-                    class.write_packet(b"e\x00").await?;
+                    class.write_packet(b"e\0\0\0").await?;
                     continue;
                 }
 
@@ -166,23 +167,13 @@ async fn handle_usb<'d, T: Instance + 'd>(
 
                 // ERROR: Level is outside of allowed range
                 if level > 15 {
-                    class.write_packet(b"e\x01").await?;
+                    class.write_packet(b"e\x01\0\0").await?;
                     continue;
                 }
 
                 // ERROR: Invalid mode value
                 if mode > 7 {
-                    class.write_packet(b"e\x02").await?;
-                    continue;
-                }
-
-                if level == 0 {
-                    // Power off device if its detected as on
-                    if outputs.state.is_high() {
-                        toggle_button(&mut outputs.on_off).await;
-                        outputs.state.wait_for_low().await;
-                    }
-
+                    class.write_packet(b"e\x02\0\0").await?;
                     continue;
                 }
 
@@ -191,6 +182,12 @@ async fn handle_usb<'d, T: Instance + 'd>(
                     toggle_button(&mut outputs.on_off).await;
                     outputs.state.wait_for_low().await;
                     Timer::after_millis(1000).await;
+                }
+
+                // Requesting level 0 is as simple as leaving the device off
+                if level == 0 {
+                    class.write_packet(b"d\0\0\0").await?;
+                    continue;
                 }
 
                 // Turn device ON
@@ -214,12 +211,12 @@ async fn handle_usb<'d, T: Instance + 'd>(
                 Timer::after_millis(150).await;
 
                 // Write back done message
-                class.write_packet(b"d").await?;
+                class.write_packet(b"d\0\0\0").await?;
             }
 
             _instr => {
                 // Unknown instruction
-                class.write_packet(b"u").await?;
+                class.write_packet(b"u\0\0\0").await?;
             }
         }
     }
