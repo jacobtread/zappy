@@ -121,13 +121,7 @@ fn send_command(port: &mut dyn SerialPort, command: &[u8; 4]) -> std::io::Result
     port.write_all(command)?;
 
     let mut input: [u8; 4] = [0; 4];
-    let count = port.read(input.as_mut_slice())?;
-    if count < 4 {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::UnexpectedEof,
-            "didn't read full 4 byte response",
-        ));
-    }
+    port.read_exact(input.as_mut_slice())?;
 
     Ok(input)
 }
