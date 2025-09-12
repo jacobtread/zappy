@@ -21,7 +21,9 @@ fn main() {
     let args = Args::parse();
     let addr = format!("0.0.0.0:{}", args.port);
 
-    let server = tiny_http::Server::http(addr).expect("failed to bind http server");
+    let server = tiny_http::Server::http(&addr).expect("failed to bind http server");
+
+    println!("server started on {addr}");
 
     let ports = serialport::available_ports().expect("no serial ports found");
     let target_port = ports
@@ -35,7 +37,7 @@ fn main() {
         .expect("device serial port not found");
 
     let mut port = serialport::new(target_port.port_name, 115_200)
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(30))
         .open()
         .expect("failed to open port");
 
@@ -44,8 +46,8 @@ fn main() {
     loop {
         let mut request = match server.recv() {
             Ok(rq) => rq,
-            Err(e) => {
-                eprintln!("error: {}", e);
+            Err(error) => {
+                eprintln!("error: {error}");
                 break;
             }
         };
