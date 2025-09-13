@@ -1,7 +1,3 @@
-//! This example shows how to use USB (Universal Serial Bus) in the RP2040 chip.
-//!
-//! This creates a USB serial port that echos.
-
 #![no_std]
 #![no_main]
 
@@ -22,7 +18,7 @@ bind_interrupts!(struct Irqs {
     USBCTRL_IRQ => InterruptHandler<USB>;
 });
 
-struct Controls<'a> {
+struct Pins<'a> {
     on_off: Flex<'a>,
     up: Flex<'a>,
     mode: Flex<'a>,
@@ -54,7 +50,7 @@ async fn main(spawner: Spawner) {
     // Get pin ins
     let state = Input::new(p.PIN_5, Pull::None);
 
-    let mut outputs = Controls {
+    let mut outputs = Pins {
         on_off,
         up,
         mode,
@@ -128,7 +124,7 @@ impl From<EndpointError> for Disconnected {
 
 async fn handle_usb<'d, T: Instance + 'd>(
     class: &mut CdcAcmClass<'d, Driver<'d, T>>,
-    outputs: &mut Controls<'d>,
+    outputs: &mut Pins<'d>,
 ) -> Result<(), Disconnected> {
     let mut buf = [0; 64];
 
